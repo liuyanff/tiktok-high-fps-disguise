@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8f6"><title>任务中心 · liuyanff</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="history.css">
+</head>
+<body>
+  <svg class="svg-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6L12 3Z"/><path d="m20 2 .8 2.2L23 5l-2.2.8L20 8l-.8-2.2L17 5l2.2-.8L20 2Z"/></symbol>
+    <symbol id="i-frames" viewBox="0 0 24 24"><rect x="3" y="7" width="14" height="14" rx="3"/><path d="M7 3h10a4 4 0 0 1 4 4v10M9 11l4 3-4 3v-6Z"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z"/><path d="m8 11 3 3 5-5"/></symbol>
+    <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 3v18M17 3v18M3 8h4m-4 8h4M17 8h4m-4 8h4"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 5v6h6M3 11a9 9 0 1 1 2 7"/></symbol>
+    <symbol id="i-motion" viewBox="0 0 24 24"><path d="M2 7h5m-6 5h6m-5 5h5m4-13 11 8-11 8z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="i-disk" viewBox="0 0 24 24"><rect x="2" y="12" width="20" height="8" rx="2"/><path d="m2 14 3-9a2 2 0 0 1 2-1h10a2 2 0 0 1 2 1l3 9M6 16h1m3 0h1"/></symbol>
+  </defs></svg>
+  <header class="site-header">
+    <div class="shell topbar">
+      <a class="brand" href="/" aria-label="liuyanff 首页"><img src="favicon.svg" width="36" height="36" alt="">liuyanff</a>
+      <nav aria-label="主导航">
+        <a href="/" ><svg aria-hidden="true"><use href="#i-grid"/></svg>工作台</a>
+        <a href="/history.html" aria-current="page"><svg aria-hidden="true"><use href="#i-clock"/></svg>任务中心</a>
+      </nav>
+      <div class="header-right">
+        <span class="connection" id="connection"><i></i><span>正在连接本机</span></span>
+        <a class="primary-button" aria-label="新建任务" href="/"><svg aria-hidden="true"><use href="#i-add"/></svg>新建任务</a>
+      </div>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="intro">
+      <h1>任务中心</h1>
+      <button id="refresh" class="outline-button"><svg aria-hidden="true"><use href="#i-reset"/></svg>刷新</button>
+    </div>
+    <div id="statusMessage" class="status-message" role="status" hidden></div>
+    <div class="tasks-layout">
+      <section class="task-panel" aria-label="处理记录">
+        <div class="status-tabs" role="group" aria-label="按状态筛选">
+          <button data-status="all" aria-pressed="true">全部<span>—</span></button>
+          <button data-status="active" aria-pressed="false">进行中<span>—</span></button>
+          <button data-status="done" aria-pressed="false">已完成<span>—</span></button>
+          <button data-status="failed" aria-pressed="false">失败或取消<span>—</span></button>
+        </div>
+        <div class="filters">
+          <label class="search-box">
+            <svg aria-hidden="true"><use href="#i-search"/></svg>
+            <input id="search" type="search" placeholder="搜索文件名" aria-label="搜索文件名" maxlength="200">
+          </label>
+          <select id="typeFilter" aria-label="按处理方式筛选">
+            <option value="all">全部类型</option><option value="frames">高帧伪装</option>
+            <option value="enhance">画质提升</option><option value="interpolate">视频补帧</option>
+          </select>
+        </div>
+        <div id="taskList" class="task-list"><div class="empty-state">正在读取任务…</div></div>
+        <div class="pagination">
+          <span id="pageInfo" role="status">—</span>
+          <div>
+            <button id="prevPage" class="outline-button" disabled>上一页</button>
+            <button id="nextPage" class="outline-button" disabled>下一页</button>
+          </div>
+        </div>
+      </section>
+      <aside>
+        <section class="space-card">
+          <h2><svg aria-hidden="true"><use href="#i-disk"/></svg>本机存储</h2>
+          <div class="space-stats">
+            <div><span>项目占用</span><strong id="storageUsed">—</strong></div>
+            <div><span>磁盘可用</span><strong id="storageFree">—</strong></div>
+          </div>
+          <p>项目占用包括保留的源素材与已完成视频。临时帧在任务结束后会释放。</p>
+          <div class="cleanup-form">
+            <label for="cleanupDays">清理已结束任务</label>
+            <select id="cleanupDays">
+              <option value="7">7 天以前</option><option value="30">30 天以前</option><option value="0">全部已结束任务</option>
+            </select>
+            <label class="check-row"><input type="checkbox" id="cleanupSources">同时清理无引用素材</label>
+            <button id="cleanupBtn" class="outline-button" disabled>预览清理范围</button>
+            <small>确认前会显示数量和预计释放空间。进行中的任务与被引用的素材会保留。</small>
+          </div>
+        </section>
+        <p class="privacy"><svg aria-hidden="true"><use href="#i-shield"/></svg>视频仅在本机处理</p>
+      </aside>
+    </div>
+  </main>
+  <dialog id="detailDialog" aria-labelledby="detailTitle">
+    <div class="dialog-top">
+      <h2 id="detailTitle">任务详情</h2>
+      <button id="closeDetail" aria-label="关闭任务详情"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <div id="detailBody"></div>
+    <video id="detailVideo" controls playsinline preload="metadata" hidden></video>
+    <div id="detailActions" class="dialog-actions"></div>
+  </dialog>
+  <dialog id="logDialog" aria-labelledby="logTitle">
+    <div class="dialog-top">
+      <h2 id="logTitle">任务日志</h2>
+      <button id="closeLog" aria-label="关闭日志"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <p id="logMessage"></p>
+    <pre id="logText" class="task-log"></pre>
+    <button id="copyLog" class="primary-button">复制错误与日志</button>
+  </dialog>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="common.js"></script>
+  <script src="history.js"></script>
+</body>
+</html>

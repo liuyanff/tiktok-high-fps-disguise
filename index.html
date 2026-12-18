@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f8f6">
+  <meta name="description" content="在本机完成高帧伪装、画质提升和视频补帧。">
+  <title>liuyanff · 视频增强工作台</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg class="svg-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6L12 3Z"/><path d="m20 2 .8 2.2L23 5l-2.2.8L20 8l-.8-2.2L17 5l2.2-.8L20 2Z"/></symbol>
+    <symbol id="i-frames" viewBox="0 0 24 24"><rect x="3" y="7" width="14" height="14" rx="3"/><path d="M7 3h10a4 4 0 0 1 4 4v10M9 11l4 3-4 3v-6Z"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 8.5a2.5 2.5 0 0 1 5 .5c0 2-2.5 2-2.5 4m0 3v.1"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z"/><path d="m8 11 3 3 5-5"/></symbol>
+    <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 3v18M17 3v18M3 8h4m-4 8h4M17 8h4m-4 8h4"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 5v6h6M3 11a9 9 0 1 1 2 7"/></symbol>
+    <symbol id="i-motion" viewBox="0 0 24 24"><path d="M2 7h5m-6 5h6m-5 5h5m4-13 11 8-11 8z"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8m-4 0v-4"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 0v6h6M8 13h8m-8 4h6"/></symbol>
+    <symbol id="i-bird" viewBox="0 0 32 14">
+      <path d="M0 1Q9 1 15.7 8.2Q23 -1 32 1Q22 3.5 16 12Q9 4 0 1Z"/>
+    </symbol>
+  </defs></svg>
+  <header class="site-header">
+    <div class="shell topbar">
+      <a class="brand" href="#" aria-label="liuyanff 首页"><img src="favicon.svg" width="36" height="36" alt="">liuyanff</a>
+      <nav aria-label="主导航">
+        <a href="#" aria-current="page"><svg aria-hidden="true"><use href="#i-grid"/></svg>工作台</a>
+        <a href="/history.html" ><svg aria-hidden="true"><use href="#i-clock"/></svg>任务中心</a>
+      </nav>
+      <div class="header-right">
+        <span class="connection" id="connection"><i></i><span>浏览器本地模式</span></span>
+        <button class="help-button" id="setupButton" type="button">环境检查</button>
+        <button class="help-button" data-help aria-label="使用说明"><svg aria-hidden="true"><use href="#i-help"/></svg><span>使用说明</span></button>
+      </div>
+    </div>
+  </header>
+    <main class="shell">
+      <section class="intro">
+        <h1>视频增强工作台</h1>
+        <div class="tool-navigation" role="group" aria-label="选择处理工具">
+          <button class="tool-tab active" data-mode="frames" aria-pressed="true"><svg><use href="#i-frames"/></svg>高帧伪装</button>
+          <button class="tool-tab" data-mode="enhance" aria-pressed="false"><svg><use href="#i-spark"/></svg>画质提升</button>
+          <button class="tool-tab" data-mode="interpolate" aria-pressed="false"><svg><use href="#i-motion"/></svg>视频补帧</button>
+        </div>
+      </section>
+
+      <section class="workbench" aria-label="视频处理工作台">
+        <div class="media-column">
+          <div class="media-card">
+            <div class="card-heading"><h2><svg><use href="#i-film"/></svg><span id="previewTitle">素材预览</span></h2>
+              <button class="text-button" id="replaceBtn" hidden><svg><use href="#i-reset"/></svg>更换视频</button>
+              <span id="previewState">尚未选片
+                <button id="sceneToggle" type="button" aria-label="暂停背景动画" title="暂停背景动画" hidden>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6v12m6-12v12" stroke-width="3"/></svg>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7Z" fill="currentColor"/></svg>
+                </button>
+              </span>
+            </div>
+            <input id="fileInput" type="file" accept=".mp4,.m4v,video/mp4" hidden>
+            <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="选择或拖入视频">
+              <div class="preview-art" aria-hidden="true"></div>
+              <div class="lake-light" aria-hidden="true"></div>
+              <div class="sky" aria-hidden="true">
+                <div class="flock">
+                  <svg><use href="#i-bird"/></svg>
+                  <svg><use href="#i-bird"/></svg>
+                  <svg><use href="#i-bird"/></svg>
+                  <svg><use href="#i-bird"/></svg>
+                </div>
+              </div>
+              <div class="drop-content">
+                <div class="upload-icon"><svg><use href="#i-up"/></svg></div>
+                <h2>拖放视频到这里</h2>
+                <p id="dropHint">MP4 · 60 / 120 FPS · 最大 2 GB</p>
+                <span class="choose-file"><svg><use href="#i-add"/></svg>选择视频</span>
+              </div>
+              <div class="viewfinder" aria-hidden="true"><span>00:00:00:00</span><i><b></b></i></div>
+            </div>
+            <div class="loaded-preview" id="loadedPreview" hidden><video id="sourceVideo" controls playsinline preload="metadata"></video><span class="video-badge" id="videoBadge">原始视频</span></div>
+            <div class="file-strip" id="fileStrip" hidden><svg><use href="#i-film"/></svg><div><b id="fileName"></b><small id="fileDetail"></small></div><span class="file-check" id="fileCheck" hidden><svg><use href="#i-check"/></svg></span></div>
+            <div class="source-metrics">
+              <div><span><svg><use href="#i-monitor"/></svg>分辨率</span><b id="metricResolution">—</b></div>
+              <div><span><svg><use href="#i-frames"/></svg>原始帧率</span><b id="metricFps">—</b></div>
+              <div><span><svg><use href="#i-clock"/></svg>时长</span><b id="metricDuration">—</b></div>
+              <div><span><svg><use href="#i-file"/></svg>文件大小</span><b id="metricSize">—</b></div>
+            </div>
+          </div>
+          <div class="privacy-line" id="privacyLine"><svg><use href="#i-shield"/></svg><span></span></div>
+        </div>
+
+        <aside class="settings-card">
+          <div class="card-heading">
+            <h2><svg><use href="#i-settings"/></svg>处理设置</h2>
+            <button class="text-button" id="resetSettings"><svg><use href="#i-reset"/></svg>重置</button>
+          </div>
+          <div id="frameSettings">
+            <div class="field-label">帧率标记 <span>自动识别</span></div>
+            <div class="frame-visual">
+              <div><b id="fromFps">60<span>/120</span></b><small>原始 FPS</small></div>
+              <span class="frame-arrow"><svg><use href="#i-arrow"/></svg></span>
+              <div><b>30</b><small>目标 FPS</small></div>
+            </div>
+            <div class="settings-row"><span>原始编码数据</span><span class="keep-badge"><svg><use href="#i-check"/></svg>完整保留</span></div>
+            <div class="settings-row"><span>输出格式</span><strong>MP4</strong></div>
+            <div class="settings-row"><span>处理位置</span><strong>浏览器本地</strong></div>
+            <div class="notice"><span class="notice-icon">i</span><p>用户实测抖音有效；平台效果可能随版本和素材变化。普通播放器会慢放，声音可能不同步，请先试听。</p></div>
+          </div>
+          <div id="enhanceSettings" hidden>
+            <div class="field-label">增强引擎 <span id="engineCaption">本机处理</span></div>
+            <div class="segmented engine-options"><button data-engine="standard" class="selected">标准增强</button><button data-engine="ai" id="aiEngineBtn">AI 超分 <span>✦</span></button></div>
+            <div class="engine-description" id="engineDescription">Lanczos 放大 · 温和降噪 · 细节锐化</div>
+            <div class="field-label spaced">输出分辨率 <span>保持画面比例</span></div>
+            <div class="segmented resolutions"><button data-resolution="source">原画</button><button data-resolution="1080">1080P</button><button data-resolution="1440" class="selected">2K</button><button data-resolution="2160">4K</button></div>
+            <div class="field-label spaced">画面风格 <span id="lookName">自然</span></div>
+            <div class="look-options"><button class="look selected" data-look="natural" aria-label="自然调色"><i></i><span>自然</span></button><button class="look" data-look="vivid" aria-label="鲜明调色"><i></i><span>鲜明</span></button><button class="look" data-look="cool" aria-label="冷调调色"><i></i><span>冷调</span></button><button class="look" data-look="warm" aria-label="暖调调色"><i></i><span>暖调</span></button></div>
+            <div class="field-label spaced"><label for="strength">细节锐化</label><span id="strengthValue">45%</span></div><input class="range" id="strength" type="range" min="0" max="100" value="45">
+            <div class="settings-row denoise-row"><span>温和降噪</span><button class="switch on" id="denoiseSwitch" role="switch" aria-checked="true" aria-label="温和降噪"><i></i></button></div>
+            <div class="enhance-note">保留原视频帧率与音轨 · H.264 高质量编码</div>
+          </div>
+          <div id="interpolateSettings" hidden>
+            <div class="field-label">补帧引擎 <span id="rifeStatus">检查中</span></div>
+            <div class="segmented engine-options"><button data-interpolation="rife" id="rifeBtn">RIFE · GPU</button><button data-interpolation="cpu">标准 · CPU</button></div>
+            <div class="engine-description" id="interpolationDescription">RIFE 使用显卡生成中间帧</div>
+            <div class="field-label spaced">目标帧率 <span>选择高于源视频的帧率</span></div>
+            <div class="segmented engine-options"><button data-target-fps="60" class="selected">60 FPS</button><button data-target-fps="120">120 FPS</button></div>
+            <div class="engine-description">运动估计 · 生成新的中间帧</div>
+            <div class="settings-row"><span>输出分辨率</span><strong>保持原画</strong></div>
+            <div class="settings-row"><span>视频时长</span><strong>保持原速</strong></div>
+            <div class="settings-row"><span>声音</span><strong>保留音轨</strong></div>
+            <div class="notice"><span class="notice-icon">i</span><p>快速运动、遮挡和切镜处可能出现画面变形。建议先试处理一小段，确认效果后再处理完整视频。</p></div>
+          </div>
+          <div id="previewSettings" class="preview-settings" hidden>
+            <div class="field-label">处理范围 <span>先预览效果</span></div>
+            <div class="segmented"><button data-preview="full" class="selected">完整视频</button><button data-preview="sample">片段试处理</button></div>
+            <div id="sampleControls" class="sample-controls" hidden>
+              <div class="sample-start"><label for="previewStart">起点（秒）</label><input id="previewStart" type="number" min="0" step="0.1" value="0" inputmode="decimal"><button id="useCurrentTime" title="使用原片当前播放位置">使用当前画面</button></div>
+              <div class="sample-duration"><span>片段长度</span><div class="segmented"><button data-preview-seconds="3">3 秒</button><button data-preview-seconds="5" class="selected">5 秒</button></div></div>
+              <p>不足所选长度时截取至视频结尾；仅生成所选片段。</p>
+            </div>
+          </div>
+          <div class="process-footer"><div id="spaceEstimate" class="space-estimate" hidden></div><div class="process-summary"><span id="summaryLabel">准备就绪，随时开始</span><b id="summaryValue">无损处理</b></div><button class="process-button" id="processBtn" disabled><svg><use href="#i-spark"/></svg><span>生成高帧版</span><svg><use href="#i-arrow"/></svg></button><div class="button-footnote" id="buttonFootnote">支持 59.94 / 60 / 119.88 / 120 FPS</div></div>
+        </aside>
+      </section>
+
+      <div class="error-banner" id="errorBanner" role="alert" hidden><span id="errorText"></span><button id="dismissError" aria-label="关闭错误提示">×</button></div>
+      <section class="progress-panel" id="progressPanel" aria-live="polite" hidden><div class="progress-icon"><svg><use href="#i-spark"/></svg></div><div class="progress-content"><div><strong id="progressTitle">正在处理</strong><span id="progressPercent">0%</span></div><div class="progress-track"><i id="progressBar"></i></div><small id="progressMessage">正在准备你的画面</small></div><button class="cancel-button" id="cancelBtn">取消处理</button></section>
+
+      <section class="result-panel" id="resultPanel" hidden>
+        <div class="result-heading"><span class="result-check"><svg><use href="#i-check"/></svg></span><div><h2 id="resultTitle">处理完成，好画面已就绪。</h2><p id="resultDescription"></p></div><a class="download-button" id="downloadBtn" download><svg><use href="#i-download"/></svg><span>下载视频</span><span>↗</span></a></div>
+        <div class="result-actions" id="enhanceResultActions" hidden><button id="previewOriginal" class="selected">预览原片</button><button id="previewResult">预览处理版</button><button id="compareBtn" aria-controls="comparison" aria-expanded="false">同步对比</button><button id="prepareFull" hidden>处理完整视频 →</button><button id="disguiseResult">再做高帧伪装 →</button></div>
+        <div id="comparison" hidden>
+          <div class="comparison">
+            <img id="compareAfter" alt="处理后的画面" hidden>
+            <video id="afterVideo" muted playsinline preload="metadata"></video>
+            <div class="compare-before" id="compareBeforeWrap">
+              <img id="compareBefore" alt="原始画面" hidden>
+              <video id="beforeVideo" muted playsinline preload="metadata"></video>
+            </div>
+            <span class="compare-label before">原片</span>
+            <span class="compare-label after" id="afterLabel">处理版</span>
+            <div class="compare-divider" id="compareDivider"><span>↔</span></div>
+            <input type="range" id="compareRange" min="0" max="100" value="50" aria-label="拖动比较原片与处理版">
+          </div>
+          <div id="compareControls" class="compare-controls">
+            <button class="outline-button" id="previousFrame">上一帧</button>
+            <button class="primary-button" id="comparePlay">播放</button>
+            <button class="outline-button" id="nextFrame">下一帧</button>
+            <input type="range" id="compareTime" aria-label="对比播放位置" min="0" max="1" step="any" value="0">
+            <output id="comparePosition" for="compareTime">0.00 s</output>
+          </div>
+          <p id="compareNote"></p>
+        </div>
+      </section>
+
+      <section class="how-it-works" aria-label="当前工具说明">
+        <div class="how-item"><span class="how-icon"></span><div><b></b><p></p></div></div>
+        <div class="how-item"><span class="how-icon"></span><div><b></b><p></p></div></div>
+        <div class="how-item"><span class="how-icon"></span><div><b></b><p></p></div></div>
+      </section>
+    </main>
+
+  <div class="toast" id="toast" role="status"></div>
+  <dialog id="setupDialog" aria-labelledby="setupTitle">
+    <div class="dialog-heading"><span class="eyebrow">GETTING STARTED</span><button id="closeSetup" aria-label="关闭环境检查">×</button></div>
+    <h2 id="setupTitle">本机环境检查</h2>
+    <p>高帧伪装在浏览器中运行；画质提升和补帧需要本机服务与 FFmpeg。</p>
+    <div class="help-item"><b>本机服务：<span id="setupService">检查中…</span></b><p>未连接时，请双击项目目录中的“启动.bat”。</p></div>
+    <div class="help-item"><b>FFmpeg / ffprobe：<span id="setupFfmpeg">检查中…</span></b><p>用于画质提升和补帧。安装 FFmpeg 并将其 bin 文件夹加入 PATH，再重新打开启动器。<br><a href="https://ffmpeg.org/download.html" target="_blank" rel="noopener noreferrer">获取 FFmpeg ↗</a></p></div>
+    <div class="help-item"><b>AI 超分：<span id="setupAi">检查中…</span></b><p>可选。在项目目录运行 <code>python setup_ai.py</code>，安装后重启服务。需要支持 Vulkan 的显卡。</p></div>
+    <div class="help-item"><b>RIFE GPU 补帧：<span id="setupRife">检查中…</span></b><p>可选。在项目目录运行 <code>python setup_rife.py</code>，安装后重启服务；也可使用标准 CPU 补帧。</p></div>
+    <p>引擎就绪仅表示检测到文件，实际使用仍取决于显卡和驱动。</p>
+    <button class="process-button" id="checkSetup" type="button">重新检查</button>
+  </dialog>
+  <dialog id="helpDialog"><div class="dialog-heading"><span class="eyebrow">A LITTLE GUIDE</span><button id="closeHelp" aria-label="关闭使用说明"><svg><use href="#i-x"/></svg></button></div><h2>好画面，简单几步。</h2><div class="help-item"><b>01 <span>高帧伪装</span></b><p>选择 60 或 120 FPS 的普通 MP4，点击生成并下载。只修改时间标记，保留编码数据。此功能不是补帧；普通播放器时长会延长，声音可能异常，平台表现需要实测。</p></div><div class="help-item"><b>02 <span>画质提升</span></b><p>选择视频、增强引擎、分辨率和调色。标准增强支持最长 10 分钟；AI 超分支持 60 秒以内，使用本机 GPU 重建细节。</p></div><div class="help-item"><b>03 <span>视频补帧与试处理</span></b><p>选择 RIFE GPU 或标准 CPU 补帧，输出 60 或 120 FPS。画质提升和补帧都可选择起点试处理 3 或 5 秒，确认效果后再处理完整视频。</p></div><div class="help-item"><b>04 <span>数据与隐私</span></b><p>高帧伪装不上传。画质提升和补帧仅发送到本机服务；素材与结果保存在项目 .data 文件夹，可通过存储管理手动清理。</p></div><button id="helpDone" class="process-button">知道了，开始创作 <svg><use href="#i-arrow"/></svg></button></dialog>
+  <script src="common.js"></script>
+  <script src="mp4.js"></script><script src="script.js"></script>
+  <script src="gsap.min.js"></script><script src="motion.js"></script>
+</body>
+</html>
