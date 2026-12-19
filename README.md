@@ -96,7 +96,7 @@ python setup_rife.py
 - `history.html`、`history.js` 和 `history.css` 负责任务中心。页面可见时，有任务运行约每 3.5 秒刷新一次，空闲时约 30 秒刷新一次，切换到后台会暂停轮询。
 - `common.js` 管理请求、文件大小和浏览器记录，按创建时间和 ID 合并本机任务与浏览器记录。两页共用 `theme.css`。
 - `server.py` 处理上传、任务队列和输出。`job_query.py` 负责 `GET /api/jobs` 的搜索及分页，支持 `q`、`status`、`type`、`offset`、`limit`。响应的 `counts` 为全局统计，`total` 为筛选后的服务端记录数。直接启动会恢复记录。嵌入其他启动器时，在接收请求前调用一次 `server.restore_jobs()`。
-- `docs/images/` 保存 README 展示图，截图均由隔离演示库生成。
+- `docs/images/` 保存 README 展示图，截图均由隔离演示库生成。下一位开发或 AI 可先读 [`DEVELOPMENT_STATUS.md`](DEVELOPMENT_STATUS.md)，其中汇总功能完成度、接口、测试基线、限制和下一步优先级。
 
 ## 验证
 
