@@ -29,7 +29,7 @@ def show_status():
     if not status['FFmpeg + ffprobe']:
         print('  安装 FFmpeg: https://ffmpeg.org/download.html')
         print('  将 FFmpeg 的 bin 文件夹加入 PATH，然后重新打开启动器。')
-        print('  高帧伪装不需要 FFmpeg；增强和补帧需要。')
+        print('  旧版伪装可在浏览器中使用。原速导出、增强和补帧需要 FFmpeg。')
     return status
 
 

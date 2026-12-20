@@ -82,6 +82,8 @@ def exercise(browser, base):
     assert not any('/api/jobs' in url for url in requests)
     page.click('[data-help]')
     page.click('#helpDone')
+    page.click('[data-frame-output="legacy"]')
+    assert page.is_hidden('#previewSettings') and '浏览器' in page.inner_text('#privacyLine')
     page.set_input_files('#fileInput', OUTPUT / 'mp4/60.mp4')
     page.click('#processBtn')
     page.wait_for_selector('#downloadBtn')
@@ -215,6 +217,57 @@ def exercise(browser, base):
     page.close()
 
 
+def exercise_export(browser, base):
+    page = browser.new_page(viewport={'width': 1366, 'height': 820}, reduced_motion='reduce')
+    errors, uploads = [], []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.on('request', lambda request: uploads.append(request.url) if '/api/uploads' in request.url else None)
+    page.set_default_timeout(15000)
+    page.goto(base)
+    page.wait_for_selector('[data-frame-output="60"].selected')
+    page.wait_for_function("document.querySelector('#setupFfmpeg').textContent === '已检测到'")
+    page.set_input_files('#fileInput', OUTPUT / 'mp4/30.mp4')
+    page.wait_for_selector('#errorBanner')
+    assert page.is_disabled('#processBtn') and '30 FPS' in page.inner_text('#errorText')
+    page.click('[data-frame-output="30"]')
+    assert page.is_enabled('#processBtn') and page.is_hidden('#errorBanner')
+    page.click('#resetSettings')
+    page.set_input_files('#fileInput', OUTPUT / 'mp4/120.mp4')
+    page.wait_for_selector('#processBtn:enabled')
+    assert not uploads and '120' in page.inner_text('#fromFps') and page.inner_text('#toFps') == '60'
+    for width in (320, 390, 1024, 1366):
+        page.set_viewport_size({'width': width, 'height': 820})
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.screenshot(path=OUTPUT / 'export.png', full_page=True)
+    page.click('[data-preview="sample"]')
+    page.fill('#previewStart', '0.1')
+    page.click('#processBtn')
+    page.wait_for_selector('#prepareFull')
+    assert '24 帧' in page.inner_text('#resultDescription'), page.inner_text('#resultDescription')
+    page.click('[data-frame-output="30"]')
+    page.click('#prepareFull')
+    assert page.is_visible('[data-frame-output="60"].selected') and page.is_hidden('#sampleControls')
+    page.click('#processBtn')
+    page.wait_for_function("document.querySelector('#resultDescription').textContent.includes('30 帧')")
+    assert '60 FPS' in page.inner_text('#resultDescription') and page.is_hidden('#disguiseResult')
+    assert '60fps.mp4' in page.get_attribute('#downloadBtn', 'download')
+    assert len(uploads) == 1
+    page.click('#previewResult')
+    assert page.inner_text('#videoBadge') == '原速版'
+    page.click('#compareBtn')
+    page.wait_for_selector('#compareControls')
+    assert page.inner_text('#afterLabel') == '原速版'
+    page.goto(base + 'history.html')
+    page.select_option('#typeFilter', 'frames')
+    page.wait_for_function("document.querySelector('#taskList').textContent.includes('原速导出')")
+    page.click('.task-name')
+    page.wait_for_selector('#detailActions .primary-button')
+    assert 'AAC' in page.inner_text('#detailBody')
+    assert not errors, errors
+    page.close()
+    print('Normal-speed export, validation, preview, full render, comparison and download history passed')
+
+
 if __name__ == '__main__':
     logging.getLogger('werkzeug').setLevel(logging.ERROR)
     with TemporaryDirectory(dir=OUTPUT) as folder, sync_playwright() as p:
@@ -226,6 +279,7 @@ if __name__ == '__main__':
             base = f'http://127.0.0.1:{httpd.server_port}/'
             exercise(browser, base)
             exercise_motion(browser, base)
+            exercise_export(browser, base)
         finally:
             browser.close()
             httpd.shutdown()

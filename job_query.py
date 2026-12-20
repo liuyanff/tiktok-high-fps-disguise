@@ -26,7 +26,7 @@ def query_jobs(records, *, query='', status='all', kind='all', limit=30, offset=
             continue
         if kind != 'all':
             engine = record.get('options', {}).get('engine')
-            category = 'interpolate' if engine == 'interpolate' else 'enhance'
+            category = {'interpolate': 'interpolate', 'export': 'frames'}.get(engine, 'enhance')
             if kind != category:
                 continue
         if needle and needle not in record.get('name', '').casefold():

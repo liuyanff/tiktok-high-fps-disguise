@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f8f6">
-  <meta name="description" content="在本机完成高帧伪装、画质提升和视频补帧。">
+  <meta name="description" content="在本机完成高帧导出、画质提升和视频补帧。">
   <title>liuyanff · 视频增强工作台</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="theme.css">
@@ -52,7 +52,7 @@
       <section class="intro">
         <h1>视频增强工作台</h1>
         <div class="tool-navigation" role="group" aria-label="选择处理工具">
-          <button class="tool-tab active" data-mode="frames" aria-pressed="true"><svg><use href="#i-frames"/></svg>高帧伪装</button>
+          <button class="tool-tab active" data-mode="frames" aria-pressed="true"><svg><use href="#i-frames"/></svg>高帧导出</button>
           <button class="tool-tab" data-mode="enhance" aria-pressed="false"><svg><use href="#i-spark"/></svg>画质提升</button>
           <button class="tool-tab" data-mode="interpolate" aria-pressed="false"><svg><use href="#i-motion"/></svg>视频补帧</button>
         </div>
@@ -108,16 +108,20 @@
             <button class="text-button" id="resetSettings"><svg><use href="#i-reset"/></svg>重置</button>
           </div>
           <div id="frameSettings">
-            <div class="field-label">帧率标记 <span>自动识别</span></div>
-            <div class="frame-visual">
-              <div><b id="fromFps">60<span>/120</span></b><small>原始 FPS</small></div>
-              <span class="frame-arrow"><svg><use href="#i-arrow"/></svg></span>
-              <div><b>30</b><small>目标 FPS</small></div>
+            <div class="field-label">导出方式 <span id="frameCaption">原速 · 恒定帧率</span></div>
+            <div class="segmented frame-options">
+              <button data-frame-output="60" class="selected">60 FPS</button>
+              <button data-frame-output="30">30 FPS</button>
+              <button data-frame-output="legacy">旧版伪装</button>
             </div>
-            <div class="settings-row"><span>原始编码数据</span><span class="keep-badge"><svg><use href="#i-check"/></svg>完整保留</span></div>
-            <div class="settings-row"><span>输出格式</span><strong>MP4</strong></div>
-            <div class="settings-row"><span>处理位置</span><strong>浏览器本地</strong></div>
-            <div class="notice"><span class="notice-icon">i</span><p>用户实测抖音有效；平台效果可能随版本和素材变化。普通播放器会慢放，声音可能不同步，请先试听。</p></div>
+            <div class="frame-visual">
+              <div><b id="fromFps">—</b><small>原始 FPS</small></div>
+              <span class="frame-arrow"><svg><use href="#i-arrow"/></svg></span>
+              <div><b id="toFps">60</b><small>目标 FPS</small></div>
+            </div>
+            <div class="settings-row"><span>输出格式</span><strong id="frameFormat">MP4 · H.264 / AAC</strong></div>
+            <div class="settings-row"><span>处理位置</span><strong id="frameLocation">本机 FFmpeg</strong></div>
+            <div class="notice"><span class="notice-icon">i</span><p id="frameNotice" aria-live="polite"></p></div>
           </div>
           <div id="enhanceSettings" hidden>
             <div class="field-label">增强引擎 <span id="engineCaption">本机处理</span></div>
@@ -152,7 +156,7 @@
               <p>不足所选长度时截取至视频结尾；仅生成所选片段。</p>
             </div>
           </div>
-          <div class="process-footer"><div id="spaceEstimate" class="space-estimate" hidden></div><div class="process-summary"><span id="summaryLabel">准备就绪，随时开始</span><b id="summaryValue">无损处理</b></div><button class="process-button" id="processBtn" disabled><svg><use href="#i-spark"/></svg><span>生成高帧版</span><svg><use href="#i-arrow"/></svg></button><div class="button-footnote" id="buttonFootnote">支持 59.94 / 60 / 119.88 / 120 FPS</div></div>
+          <div class="process-footer"><div id="spaceEstimate" class="space-estimate" hidden></div><div class="process-summary"><span id="summaryLabel">准备就绪，随时开始</span><b id="summaryValue"></b></div><button class="process-button" id="processBtn" disabled><svg><use href="#i-spark"/></svg><span>原速导出 60 FPS</span><svg><use href="#i-arrow"/></svg></button><div class="button-footnote" id="buttonFootnote"></div></div>
         </aside>
       </section>
 
@@ -161,7 +165,7 @@
 
       <section class="result-panel" id="resultPanel" hidden>
         <div class="result-heading"><span class="result-check"><svg><use href="#i-check"/></svg></span><div><h2 id="resultTitle">处理完成，好画面已就绪。</h2><p id="resultDescription"></p></div><a class="download-button" id="downloadBtn" download><svg><use href="#i-download"/></svg><span>下载视频</span><span>↗</span></a></div>
-        <div class="result-actions" id="enhanceResultActions" hidden><button id="previewOriginal" class="selected">预览原片</button><button id="previewResult">预览处理版</button><button id="compareBtn" aria-controls="comparison" aria-expanded="false">同步对比</button><button id="prepareFull" hidden>处理完整视频 →</button><button id="disguiseResult">再做高帧伪装 →</button></div>
+        <div class="result-actions" id="enhanceResultActions" hidden><button id="previewOriginal" class="selected">预览原片</button><button id="previewResult">预览处理版</button><button id="compareBtn" aria-controls="comparison" aria-expanded="false">同步对比</button><button id="prepareFull" hidden>处理完整视频 →</button><button id="disguiseResult">带入高帧导出 →</button></div>
         <div id="comparison" hidden>
           <div class="comparison">
             <img id="compareAfter" alt="处理后的画面" hidden>
@@ -197,15 +201,19 @@
   <dialog id="setupDialog" aria-labelledby="setupTitle">
     <div class="dialog-heading"><span class="eyebrow">GETTING STARTED</span><button id="closeSetup" aria-label="关闭环境检查">×</button></div>
     <h2 id="setupTitle">本机环境检查</h2>
-    <p>高帧伪装在浏览器中运行；画质提升和补帧需要本机服务与 FFmpeg。</p>
+    <p>旧版伪装在浏览器中运行。原速导出、画质提升和补帧需要本机服务与 FFmpeg。</p>
     <div class="help-item"><b>本机服务：<span id="setupService">检查中…</span></b><p>未连接时，请双击项目目录中的“启动.bat”。</p></div>
-    <div class="help-item"><b>FFmpeg / ffprobe：<span id="setupFfmpeg">检查中…</span></b><p>用于画质提升和补帧。安装 FFmpeg 并将其 bin 文件夹加入 PATH，再重新打开启动器。<br><a href="https://ffmpeg.org/download.html" target="_blank" rel="noopener noreferrer">获取 FFmpeg ↗</a></p></div>
+    <div class="help-item"><b>FFmpeg / ffprobe：<span id="setupFfmpeg">检查中…</span></b><p>用于原速导出、画质提升和补帧。安装 FFmpeg 并将其 bin 文件夹加入 PATH，再重新打开启动器。<br><a href="https://ffmpeg.org/download.html" target="_blank" rel="noopener noreferrer">获取 FFmpeg ↗</a></p></div>
     <div class="help-item"><b>AI 超分：<span id="setupAi">检查中…</span></b><p>可选。在项目目录运行 <code>python setup_ai.py</code>，安装后重启服务。需要支持 Vulkan 的显卡。</p></div>
     <div class="help-item"><b>RIFE GPU 补帧：<span id="setupRife">检查中…</span></b><p>可选。在项目目录运行 <code>python setup_rife.py</code>，安装后重启服务；也可使用标准 CPU 补帧。</p></div>
     <p>引擎就绪仅表示检测到文件，实际使用仍取决于显卡和驱动。</p>
     <button class="process-button" id="checkSetup" type="button">重新检查</button>
   </dialog>
-  <dialog id="helpDialog"><div class="dialog-heading"><span class="eyebrow">A LITTLE GUIDE</span><button id="closeHelp" aria-label="关闭使用说明"><svg><use href="#i-x"/></svg></button></div><h2>好画面，简单几步。</h2><div class="help-item"><b>01 <span>高帧伪装</span></b><p>选择 60 或 120 FPS 的普通 MP4，点击生成并下载。只修改时间标记，保留编码数据。此功能不是补帧；普通播放器时长会延长，声音可能异常，平台表现需要实测。</p></div><div class="help-item"><b>02 <span>画质提升</span></b><p>选择视频、增强引擎、分辨率和调色。标准增强支持最长 10 分钟；AI 超分支持 60 秒以内，使用本机 GPU 重建细节。</p></div><div class="help-item"><b>03 <span>视频补帧与试处理</span></b><p>选择 RIFE GPU 或标准 CPU 补帧，输出 60 或 120 FPS。画质提升和补帧都可选择起点试处理 3 或 5 秒，确认效果后再处理完整视频。</p></div><div class="help-item"><b>04 <span>数据与隐私</span></b><p>高帧伪装不上传。画质提升和补帧仅发送到本机服务；素材与结果保存在项目 .data 文件夹，可通过存储管理手动清理。</p></div><button id="helpDone" class="process-button">知道了，开始创作 <svg><use href="#i-arrow"/></svg></button></dialog>
+  <dialog id="helpDialog"><div class="dialog-heading"><span class="eyebrow">A LITTLE GUIDE</span><button id="closeHelp" aria-label="关闭使用说明"><svg><use href="#i-x"/></svg></button></div><h2>好画面，简单几步。</h2>
+    <div class="help-item"><b>01 <span>高帧导出</span></b><p>请选未改过时间标记的原片。默认按原速导出 60 FPS，需降低帧率时选 30 FPS。旧版伪装会让视频慢放，声音可能异常，不建议用于发布。</p></div>
+    <div class="help-item"><b>02 <span>画质提升</span></b><p>选择视频、增强引擎、分辨率和调色。标准增强支持最长 10 分钟，AI 超分支持 60 秒以内，使用本机 GPU 重建细节。</p></div>
+    <div class="help-item"><b>03 <span>视频补帧与试处理</span></b><p>选择 RIFE GPU 或标准 CPU 补帧，输出 60 或 120 FPS。原速导出、画质提升和补帧都可选择起点试处理 3 或 5 秒，确认效果后再处理完整视频。</p></div>
+    <div class="help-item"><b>04 <span>数据与隐私</span></b><p>旧版伪装在浏览器中处理。其他模式仅发送到本机服务，素材与结果保存在项目 .data 文件夹，可通过存储管理手动清理。</p></div><button id="helpDone" class="process-button">知道了，开始创作 <svg><use href="#i-arrow"/></svg></button></dialog>
   <script src="common.js"></script>
   <script src="mp4.js"></script><script src="script.js"></script>
   <script src="gsap.min.js"></script><script src="motion.js"></script>

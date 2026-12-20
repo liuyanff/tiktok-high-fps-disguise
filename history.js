@@ -11,8 +11,15 @@
   let renderedData = '', detailJob = null, submitting = false;
   const text = (tag, value, cls) => { const node = document.createElement(tag); node.textContent = value; if (cls) node.className = cls; return node; };
   const date = seconds => Number.isFinite(Number(seconds)) ? new Date(Number(seconds) * 1000).toLocaleString('zh-CN', {year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'}) : '—';
-  const category = job => job.type === 'frames' ? 'frames' : job.options?.engine === 'interpolate' ? 'interpolate' : 'enhance';
-  const typeName = job => category(job) === 'frames' ? '高帧伪装' : category(job) === 'interpolate' ? `${job.options?.interpolation_method === 'rife' ? 'RIFE' : '标准'}补帧${job.options?.target_fps ? ' · ' + job.options.target_fps + ' FPS' : ''}` : job.options?.engine === 'ai' ? 'AI 画质提升' : '标准画质提升';
+  const category = job => job.type === 'frames' || job.options?.engine === 'export'
+    ? 'frames' : job.options?.engine === 'interpolate' ? 'interpolate' : 'enhance';
+  function typeName(job) {
+    if (job.type === 'frames') return '旧版高帧伪装';
+    const options = job.options || {};
+    if (options.engine === 'export') return `原速导出 · ${options.target_fps} FPS`;
+    if (options.engine === 'interpolate') return `${options.interpolation_method === 'rife' ? 'RIFE' : '标准'}补帧${options.target_fps ? ' · ' + options.target_fps + ' FPS' : ''}`;
+    return options.engine === 'ai' ? 'AI 画质提升' : '标准画质提升';
+  }
   const message = value => { const node = $('#statusMessage'); node.hidden = !value; node.textContent = value; };
 
   function toast(value) {
@@ -178,7 +185,11 @@
     if (job.type !== 'frames') {
       add('输出尺寸', job.result ? `${job.result.width} × ${job.result.height}` : job.width && job.height ? `${job.width} × ${job.height}` : '—');
       add('结果大小', job.result?.size ? bytes(job.result.size) : '—');
-      if (job.options?.engine !== 'interpolate') { add('画面风格', ({natural:'自然',vivid:'鲜明',cool:'冷调',warm:'暖调'})[job.options?.look] || '—'); add('细节锐化', Number.isFinite(job.options?.strength) ? `${Math.round(job.options.strength * 100)}%` : '—'); }
+      if (job.options?.engine === 'export' && job.result) {
+        add('帧数与时长', `${job.result.frame_count} 帧 · ${job.result.duration.toFixed(2)} 秒`);
+        add('音轨', job.result.has_audio ? 'AAC · 48 kHz' : '无音轨');
+      }
+      if (category(job) === 'enhance') { add('画面风格', ({natural:'自然',vivid:'鲜明',cool:'冷调',warm:'暖调'})[job.options?.look] || '—'); add('细节锐化', Number.isFinite(job.options?.strength) ? `${Math.round(job.options.strength * 100)}%` : '—'); }
     } else add('处理信息', job.detail || '—');
     body.append(grid);
     if (job.type === 'frames') body.append(text('p', '高帧伪装仅保留处理记录。离开原工作台后，如需再次导出，请重新选择素材处理。', 'detail-note'));

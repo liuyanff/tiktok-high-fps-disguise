@@ -111,7 +111,7 @@ def checked_cleanup(path):
         shutil.rmtree(target)
 
 
-def probe(path):
+def probe(path, *, stream_details=False):
     if not FFPROBE:
         raise ValueError('未安装 FFmpeg / ffprobe，请先按 README 安装')
     p = subprocess.run([FFPROBE, '-v', 'error', '-show_streams', '-show_format',
@@ -134,8 +134,34 @@ def probe(path):
                      if 'rotation' in s), 0)
     if abs(int(rotation)) % 180 == 90:
         width, height = height, width
-    return dict(width=width, height=height, fps=round(fps, 4), duration=duration,
-                has_audio=any(s['codec_type'] == 'audio' for s in data['streams']))
+    audio = next((s for s in data['streams'] if s['codec_type'] == 'audio'), None)
+    info = dict(width=width, height=height, fps=round(fps, 4), duration=duration,
+                has_audio=audio is not None)
+    if stream_details:
+        info.update(video_codec=video.get('codec_name'), pixel_format=video.get('pix_fmt'),
+                    frame_count=int(video.get('nb_frames') or 0),
+                    video_duration=float(video.get('duration') or 0))
+        if audio:
+            info.update(audio_codec=audio.get('codec_name'), sample_rate=int(audio.get('sample_rate') or 0),
+                        audio_duration=float(audio.get('duration') or 0))
+    return info
+
+
+def verify_export(info, fps, duration, has_audio):
+    # Check the actual tracks as well as the container, which may report the longest track.
+    if info['video_codec'] != 'h264' or info['pixel_format'] != 'yuv420p':
+        raise ValueError('导出的视频编码校验失败')
+    if info['fps'] != fps or abs(info['frame_count'] - duration * fps) > 1:
+        raise ValueError('导出帧率或帧数异常，请使用未改过时间标记的原片')
+    if not all(abs(info[key] - duration) <= .08 for key in ('duration', 'video_duration')):
+        raise ValueError('导出时长与原片不一致，请检查原片时间轴')
+    if info['has_audio'] != has_audio:
+        raise ValueError('导出音轨与原片不符，请检查原片音轨')
+    if has_audio:
+        if info['audio_codec'] != 'aac' or info['sample_rate'] != 48000:
+            raise ValueError('导出音频编码校验失败')
+        if not math.isclose(info['audio_duration'], info['video_duration'], abs_tol=.08):
+            raise ValueError('导出音画时长不一致，请检查原片音轨')
 
 
 def source_info(source_id):
@@ -250,8 +276,8 @@ def create_job():
 def submit_job(data):
     source = source_info(data.get('source_id'))
     engine, resolution = data.get('engine', 'standard'), str(data.get('resolution', '1440'))
-    if engine not in {'standard', 'ai', 'interpolate'} or resolution not in {'source', '1080', '1440', '2160'}:
-        raise ValueError('增强模式或输出分辨率无效')
+    if engine not in {'standard', 'ai', 'interpolate', 'export'} or resolution not in {'source', '1080', '1440', '2160'}:
+        raise ValueError('处理模式或输出分辨率无效')
     target_fps = data.get('target_fps', 60)
     preview = data.get('preview', False)
     if not isinstance(preview, bool):
@@ -266,6 +292,12 @@ def submit_job(data):
     if clip_duration < 0.1:
         raise ValueError('试处理片段过短，请将起点往前移动')
     interpolation_method = data.get('interpolation_method', 'cpu')
+    if engine == 'export':
+        if type(target_fps) is not int or target_fps not in (30, 60):
+            raise ValueError('原速导出仅支持 30 或 60 FPS')
+        if source['fps'] < target_fps - .1:
+            raise ValueError('原片帧率低于目标，请选择更低的帧率或使用视频补帧')
+        resolution = 'source'
     if engine == 'interpolate':
         if isinstance(target_fps, bool) or target_fps not in (60, 120):
             raise ValueError('补帧目标仅支持 60 或 120 FPS')
@@ -280,10 +312,11 @@ def submit_job(data):
         raise ValueError('AI 引擎尚未安装，请使用标准增强或运行 python setup_ai.py')
     if engine == 'ai' and clip_duration > 60:
         raise ValueError('AI 模式当前支持 60 秒以内的视频；更长的视频可使用标准增强')
-    look = data.get('look', 'natural')
+    enhance = engine in {'standard', 'ai'}
+    look = data.get('look', 'natural') if enhance else 'natural'
     if look not in {'natural', 'vivid', 'cool', 'warm'}:
         raise ValueError('调色预设无效')
-    strength = float(data.get('strength', .45))
+    strength = float(data.get('strength', .45)) if enhance else 0
     if not math.isfinite(strength) or not 0 <= strength <= 1:
         raise ValueError('锐化强度必须在 0 到 1 之间')
     width, height = output_size(source, resolution)
@@ -298,8 +331,8 @@ def submit_job(data):
         job = dict(id=jid, source_id=source['id'], name=source['name'], status='queued',
                    progress=0, message='等待处理', created=time.time(),
                    options=dict(engine=engine, resolution=resolution, look=look,
-                                strength=strength, denoise=bool(data.get('denoise', True)),
-                                target_fps=target_fps if engine == 'interpolate' else None,
+                                strength=strength, denoise=enhance and bool(data.get('denoise', True)),
+                                target_fps=None if enhance else target_fps,
                                 interpolation_method=interpolation_method if engine == 'interpolate' else None,
                                 preview=preview, preview_start=start, preview_seconds=preview_seconds if preview else None,
                                 clip_duration=clip_duration),
@@ -359,7 +392,7 @@ def render_job(job):
         clip_input = ['-ss', str(start), '-t', str(clip_duration), '-i', str(path)]
         update(job, status='running', message='正在准备视频', progress=1, started=time.time())
         filters = []
-        if options['denoise'] and options['engine'] != 'interpolate':
+        if options['denoise']:
             filters.append('hqdn3d=1.2:1.2:3:3')
         base, span = 2, 94
         if options['engine'] == 'ai':
@@ -438,8 +471,14 @@ def render_job(job):
                       str(enhanced / '%08d.png')] + clip_input + ['-map', '0:v:0', '-map', '1:a:0?']
             base, span = 77, 19
         else:
-            inputs = clip_input + ['-map', '0:v:0', '-map', '0:a:0?']
-        if options['engine'] == 'interpolate' and options.get('interpolation_method') != 'rife':
+            inputs = clip_input + ['-map', '0:V:0', '-map', '0:a:0?']
+        exporting = options['engine'] == 'export'
+        if exporting:
+            # Sample the original timeline without changing playback speed.
+            filters.append(f'fps={options["target_fps"]}:start_time=0')
+            if source['has_audio']:
+                inputs += ['-af', 'aresample=48000:async=1:first_pts=0,apad', '-ac', '2']
+        elif options['engine'] == 'interpolate' and options.get('interpolation_method') != 'rife':
             # Pad the tail before interpolation to provide future frames for the last
             # source frames, then trim to the original duration. Without this,
             # minterpolate drops several frames at EOF.
@@ -448,29 +487,33 @@ def render_job(job):
                             f'trim=duration={clip_duration}'])
         filters.append(f'scale={job["width"]}:{job["height"]}:flags=lanczos')
         filters.append('setsar=1')
-        strength = 0 if options['engine'] == 'interpolate' else options['strength'] * .9
+        strength = options['strength'] * .9
         if strength:
             filters.append(f'unsharp=5:5:{strength:.3f}:5:5:0')
         looks = {'natural': '', 'vivid': 'eq=contrast=1.06:saturation=1.15:brightness=0.008',
                  'cool': 'colorbalance=bs=0.03:rs=-0.02',
                  'warm': 'colorbalance=rs=0.035:bs=-0.025'}
-        if options['engine'] != 'interpolate' and looks[options['look']]:
+        if looks[options['look']]:
             filters.append(looks[options['look']])
         output = work / 'output.mp4'
-        update(job, message='运动补帧并编码视频' if options['engine'] == 'interpolate' else '编码高清成片')
+        stage = {'interpolate': '运动补帧并编码视频', 'export': '按原速编码恒定帧率视频'}
+        update(job, message=stage.get(options['engine'], '编码高清成片'))
         run_ffmpeg(job, inputs + ['-vf', ','.join(filters), '-c:v', 'libx264', '-preset', 'fast',
                                  '-crf', '18', '-pix_fmt', 'yuv420p', '-threads', '6',
                                  '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart',
                                  '-t', str(clip_duration), str(output)],
                    clip_duration, base, span)
-        update(job, message='正在生成预览', progress=97)
-        info = probe(output)
+        update(job, message='正在校验导出文件' if exporting else '正在生成预览', progress=97)
+        info = probe(output, stream_details=exporting)
+        if exporting:
+            verify_export(info, options['target_fps'], clip_duration, source['has_audio'])
         thumbnail(output, work / 'poster.jpg', info['duration'])
         if options.get('preview'):
             thumbnail(path, work / 'before.jpg', info['duration'], start)
         if job['_cancel'].is_set():
             raise Stopped()
-        outcome = dict(status='done', progress=100, message='补帧完成' if options['engine'] == 'interpolate' else '画质提升完成', finished=time.time(),
+        complete = {'interpolate': '补帧完成', 'export': '原速导出完成，帧率与音轨校验通过'}
+        outcome = dict(status='done', progress=100, message=complete.get(options['engine'], '画质提升完成'), finished=time.time(),
                        result=dict(**info, size=output.stat().st_size, url=f'/api/jobs/{job["id"]}/output',
                                    poster=f'/api/jobs/{job["id"]}/poster'))
     except Stopped:
@@ -679,7 +722,10 @@ def job_file(jid, kind):
         if not path.exists():
             return '', 404
         return send_file(path)
-    suffix = '_补帧' if job.get('options', {}).get('engine') == 'interpolate' else '_增强'
+    engine = job.get('options', {}).get('engine')
+    suffix = '_补帧' if engine == 'interpolate' else '_增强'
+    if engine == 'export':
+        suffix = f'_原速{job["options"]["target_fps"]}fps'
     if job.get('options', {}).get('preview'):
         suffix += '_试处理'
     name = Path(job['name']).stem + suffix + '.mp4'

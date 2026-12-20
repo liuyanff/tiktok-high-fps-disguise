@@ -9,7 +9,8 @@
 | 领域 | 当前程度 | 已落地能力 | 主要位置 | 下一步 |
 | --- | --- | --- | --- | --- |
 | 品牌与工作台 | **完成** | liuyanff 名称、新图标、响应式双页导航、浅色绿色视觉、GSAP 动效、减少动态效果适配 | `index.html`、`theme.css`、`styles.css`、`motion.js`、`favicon.svg` | 保持现有视觉语言，按页面增量调整 |
-| 高帧伪装 | **完成，平台需人工复验** | 浏览器本地处理 60 / 120 FPS（含 59.94 / 119.88），不重编码；同步修改轨道 timescale 与影片时间字段；拒绝低帧率、分段、多视频轨文件 | `mp4.js`、`script.js` | 修复后的成片仍需在真实播放器和目标平台人工回归 |
+| 高帧导出 | **完成本机验证** | 默认原速 60 FPS，可选 30 FPS。FFmpeg 按原时间轴采样并编码为 H.264，存在音轨时输出 AAC 48 kHz 立体声，检查帧数、时长和编码 | `server.py`、`script.js` | 使用未经变速的原片，平台接收与转码结果仍需实测 |
+| 旧版伪装 | **保留** | 浏览器本地处理 60 / 120 FPS（含 59.94 / 119.88），同步修改轨道 timescale 与影片时间字段，拒绝低帧率、分段、多视频轨文件 | `mp4.js`、`script.js` | 会慢放且声音可能异常，不建议发布 |
 | 标准画质提升 | **完成** | FFmpeg Lanczos 放大，原画 / 1080P / 2K / 4K，4 种调色、锐化、降噪，H.264 CRF 18 + AAC，最长 10 分钟 | `server.py`、`script.js` | 可增加编码器与码率选项 |
 | AI 画质提升 | **完成，单模型** | Real-ESRGAN Vulkan `realesrgan-animevideov3` 固定 2 倍重建，最长 60 秒，支持试处理、进度、取消和失败清理 | `server.py`、`script.js` | 增加模型选择、能力探测与对应磁盘预估 |
 | 视频补帧 | **完成** | RIFE Vulkan GPU 或 FFmpeg CPU 运动补偿，输出 60 / 120 FPS，保持原分辨率、时长和音轨 | `server.py`、`script.js` | 继续观察快速运动、遮挡、切镜伪影 |
@@ -67,7 +68,7 @@
 ```
 
 - 高帧伪装不调用本机 API，也不上传视频；完成记录仅以安全元数据保存在 `localStorage`，最多 20 条。
-- 标准增强、AI 和补帧先 `POST /api/uploads` 保存素材，再 `POST /api/jobs` 创建任务。前端轮询任务接口直到结束。
+- 原速导出、标准增强、AI 和补帧先 `POST /api/uploads` 保存素材，再 `POST /api/jobs` 创建任务。前端轮询任务接口直到结束。
 - 服务使用 `ThreadPoolExecutor(max_workers=1)` 串行执行重任务；同时最多保留 4 个 `queued / running / canceling` 任务。
 - `jobs` 是内存字典并用 `RLock` 保护，每个状态变化同时写入 `.data/<job_id>/job.json`。服务重启会把未完成任务标为 `failed`，清理不完整输出并保留日志。
 - 临时 `frames/`、`enhanced/` 无论成功、失败或取消都会清理；失败或取消只保留元数据与日志。
@@ -80,12 +81,12 @@
 | 字段 | 可选值 / 约束 | 说明 |
 | --- | --- | --- |
 | `source_id` | 32 位十六进制 | 已上传素材 ID |
-| `engine` | `standard` / `ai` / `interpolate` | 标准增强、AI 超分、补帧 |
-| `resolution` | `source` / `1080` / `1440` / `2160` | 补帧固定 `source`；数值表示短边目标像素 |
-| `look` | `natural` / `vivid` / `cool` / `warm` | 补帧不使用 |
+| `engine` | `export` / `standard` / `ai` / `interpolate` | 原速导出、标准增强、AI 超分、补帧 |
+| `resolution` | `source` / `1080` / `1440` / `2160` | 原速导出与补帧固定 `source`，数值表示短边目标像素 |
+| `look` | `natural` / `vivid` / `cool` / `warm` | 仅增强模式使用 |
 | `strength` | `0..1` | 锐化强度，界面默认 0.45 |
-| `denoise` | 布尔值 | 标准 / AI 可用，补帧不使用 |
-| `target_fps` | `60` / `120` | 仅补帧，且必须高于源帧率 |
+| `denoise` | 布尔值 | 仅增强模式使用 |
+| `target_fps` | 原速导出 `30` / `60`，补帧 `60` / `120` | 原速导出允许源平均帧率比目标低最多 0.1 FPS，补帧要求目标高于源帧率 |
 | `interpolation_method` | `cpu` / `rife` | 仅补帧 |
 | `preview` | 布尔值 | 是否片段试处理 |
 | `preview_start` | 秒，`0 ≤ start < duration` | 试处理起点 |
@@ -100,7 +101,7 @@
 | `GET /api/health` | 检测 FFmpeg、AI、RIFE 与可用磁盘 | 不返回真实文件数据 |
 | `POST /api/uploads` | 上传并探测源视频、生成缩略图 | 修改请求，必须同源 Origin |
 | `GET /api/sources/<sid>` / `/poster` / `/info` | 原片、缩略图、元数据 | 支持 Range 流式播放 |
-| `POST /api/jobs` | 创建增强 / AI / 补帧任务 | 返回 202 和任务对象 |
+| `POST /api/jobs` | 创建原速导出 / 增强 / AI / 补帧任务 | 返回 202 和任务对象 |
 | `GET /api/jobs` | 搜索、筛选、分页 | 参数 `q`、`status`、`type`、`limit`、`offset`；`counts` 是全局统计，`total` 是筛选后总数 |
 | `GET /api/jobs/<jid>` | 查询单任务 | 运行中可能动态附带 `ahead`、`eta_seconds`，不写入 `job.json` |
 | `GET /api/jobs/<jid>/logs` | 查看日志末尾 | 合并 `ffmpeg.log`、`ai.log`、`rife.log` |
@@ -111,16 +112,16 @@
 | `POST /api/storage/plan` | 生成清理预览 token | `days` 只能为 `0 / 7 / 30`；token 120 秒过期 |
 | `POST /api/storage/cleanup` | 执行已确认计划 | 状态或素材引用变化时拒绝并让用户重新预览 |
 
-`GET /api/jobs` 的 `status` 分组为 `all / active / done / failed`；`type` 为 `all / frames / enhance / interpolate`。服务端没有高帧任务，所以 `type=frames` 的服务端结果为 0；`common.js` 会把浏览器本地高帧记录合并进最终分页和全局计数。
+`GET /api/jobs` 的 `status` 分组为 `all / active / done / failed`，`type` 为 `all / frames / enhance / interpolate`。服务端的 `type=frames` 返回 `engine=export` 的原速导出任务。`common.js` 将浏览器中的旧版伪装记录合并进分页结果和全局计数。
 
 ## 模块地图
 
 | 文件 | 职责 | 修改时注意 |
 | --- | --- | --- |
-| `server.py` | Flask API、上传探测、队列、三种处理管线、日志、重试、存储、启动恢复 | 所有修改请求受 Origin 校验；任务目录必须经过 ID / 路径 / 链接检查 |
+| `server.py` | Flask API、上传探测、队列、四种处理管线、日志、重试、存储、启动恢复 | 所有修改请求受 Origin 校验，任务目录必须经过 ID / 路径 / 链接检查 |
 | `job_query.py` | 纯函数搜索、筛选、稳定排序、分页、全局计数 | 先筛选再分页；同时间戳按 ID 倒序保证稳定 |
 | `mp4.js` | 浏览器端 MP4 box 解析与时间字段改写 | 保持 `mdat` 原样；不要恢复“timescale 与 duration 同时缩小”的旧实现 |
-| `script.js` | 工作台选片、设置、上传、轮询、结果、同步对比、存储估算 | 高帧记录用 `Studio.saveFrame`；轮询只跟踪当前任务 |
+| `script.js` | 工作台选片、设置、上传、轮询、结果、同步对比、存储估算 | 仅旧版伪装用 `Studio.saveFrame`，轮询只跟踪当前任务 |
 | `common.js` | `Studio` 公共 API、大小格式化、本地高帧记录、服务端 / 本地分页合并 | 离线只保留安全元数据，不保存 Blob；最多 20 条 |
 | `history.js` | 任务中心查询、渲染、详情、日志、重试、取消、清理、自适应轮询 | 活动任务约 3.5 秒刷新，空闲约 30 秒；页面隐藏时暂停 |
 | `index.html` / `styles.css` | 工作台结构与专属样式 | 公共变量与组件在 `theme.css` |
@@ -135,9 +136,9 @@
 
 | 命令 / 测试 | 覆盖范围 | 最近核对 |
 | --- | --- | --- |
-| `node --test tests/mp4.test.cjs tests/common.test.cjs` | 8 项 MP4 + 5 项 `Studio` 分页 / 本地记录 | **13 / 13 通过**（2026-12-19） |
-| `python -m unittest discover -s tests -v` | `test_pipeline.py` 18 项 + `test_job_query.py` 4 项 | **22 / 22 通过**（2026-12-19） |
-| `python -m tests.browser_smoke` | Chrome + Python Playwright 的端到端浏览器冒烟 | 可选，不在默认单元测试内；需先运行 Node 测试生成样片 |
+| `node --test tests/mp4.test.cjs tests/common.test.cjs` | 8 项 MP4 + 5 项 `Studio` 分页 / 本地记录 | **13 / 13 通过**（2026-12-20） |
+| `python -m unittest discover -s tests -v` | `test_pipeline.py` 20 项 + `test_job_query.py` 4 项 | **24 / 24 通过**（2026-12-20） |
+| `python -m tests.browser_smoke` | Chrome + Python Playwright，含原速试处理、完整导出、同步对比与历史下载，需先运行 Node 测试生成样片 | **通过**（2026-12-20） |
 
 MP4 测试覆盖真实 60、120、59.94、119.88 FPS 的帧数、声明时长、视频与音频包跨度、完整解码、`mdat` 字节不变、文件长度不变、30 FPS / 分段 / 损坏文件拒绝，以及 version-1 64 位时间头和扩展 `moov`。
 
@@ -147,7 +148,7 @@ MP4 测试覆盖真实 60、120、59.94、119.88 FPS 的帧数、声明时长、
 
 | 优先级 | 任务 | 完成标准 |
 | --- | --- | --- |
-| **P0** | 真实播放器 / 平台回归高帧伪装 | 用真实样片检查声明时长、音画表现、平台是否按预期接收；本地测试不能替代平台验证 |
+| **P0** | 真实播放器 / 平台回归原速导出 | 从原片分别导出 60 与 30 FPS，检查时长、音画表现和平台接收情况，记录平台反馈原文 |
 | **P1** | AI 模型选择 | 支持至少 `realesrgan-animevideov3`（2×）与 `realesrgan-x4plus`（4×）；安装检测、参数、空间估算和测试随模型变化 |
 | **P1** | 编码配置 | 可选 H.264 / H.265、可用硬件编码、CRF / 码率上限；先用当前 FFmpeg 探测能力，不能把不可用编码器显示成可选 |
 | **P1** | 10-bit / HDR 提示 | `probe()` 增加像素格式与色彩信息；无法保留 HDR 时在创建任务前明确提示 |

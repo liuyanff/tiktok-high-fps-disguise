@@ -1,7 +1,7 @@
 'use strict';
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
-const state = { mode: 'frames', file: null, info: null, objectUrl: null, source: null,
+const state = { mode: 'frames', frameOutput: '60', file: null, info: null, objectUrl: null, source: null,
   engine: 'standard', resolution: '1440', look: 'natural', strength: .45, denoise: true, targetFps: 60,
   interpolation: 'cpu', preview: false, previewSeconds: 5,
   busy: false, job: null, resultUrl: null, result: null, health: { ai: false, ffmpeg: false },
@@ -53,18 +53,45 @@ function estimateSpace() {
   node.textContent = `预计处理时峰值约 ${readableBytes(bytes)}${free != null ? ` · 可用 ${readableBytes(free)}` : ''}，不会提前占用。完成后中间帧自动清理，实际峰值取决于画面复杂度。`;
   node.classList.toggle('warning', free != null && bytes > free);
 }
-function isSupported(info) { return info && [60, 120].includes(Math.round(info.fps)) && info.videoTracks === 1; }
+function legacyFrames() { return state.mode === 'frames' && state.frameOutput === 'legacy'; }
+function frameProblem() {
+  if (state.mode !== 'frames' || !state.info) return '';
+  const info = state.info;
+  if (legacyFrames()) {
+    if (info.parseError) return info.parseError;
+    return [60, 120].includes(Math.round(info.fps)) && info.videoTracks === 1
+      ? '' : '旧版伪装需要 60 或 120 FPS 的单视频轨道 MP4。';
+  }
+  const fps = info.averageFps || info.fps;
+  if (!fps || fps >= Number(state.frameOutput) - .1) return '';
+  const suggestion = fps >= 29.9 ? '可改选 30 FPS，或使用视频补帧。' : '请使用视频补帧。';
+  return `原片约 ${formatFps(fps)} FPS，低于目标帧率。${suggestion}`;
+}
+function renderFrameSettings() {
+  const legacy = legacyFrames(), info = state.info;
+  const rate = info?.averageFps || info?.fps;
+  const factor = Math.round(info?.fps) === 120 ? 4 : 2;
+  $('#fromFps').textContent = formatFps(rate);
+  $('#toFps').textContent = legacy ? (rate && !frameProblem() ? formatFps(rate / factor) : '≈30') : state.frameOutput;
+  $('#frameCaption').textContent = legacy ? '修改时间标记' : '原速 · 恒定帧率';
+  $('#frameFormat').textContent = legacy ? 'MP4 · 保留原编码' : 'MP4 · H.264 / AAC';
+  $('#frameLocation').textContent = legacy ? '浏览器本地' : '本机 FFmpeg';
+  $('#frameNotice').textContent = legacy
+    ? '旧版会将时长拉长至 2 或 4 倍，声音可能不同步。发布请选原速导出。'
+    : '请使用未改过时间标记的原片。保持原速重新编码，导出后校验帧数、时长和音轨。';
+}
 function setBusy(busy) {
   state.busy = busy;
-  $$('[data-mode], [data-engine], [data-resolution], [data-look], [data-target-fps], [data-interpolation], [data-preview], [data-preview-seconds], #previewStart, #useCurrentTime, #strength, #denoiseSwitch, #replaceBtn, #resetSettings').forEach(button => button.disabled = busy);
+  $$('[data-mode], [data-frame-output], [data-engine], [data-resolution], [data-look], [data-target-fps], [data-interpolation], [data-preview], [data-preview-seconds], #previewStart, #useCurrentTime, #strength, #denoiseSwitch, #replaceBtn, #resetSettings').forEach(button => button.disabled = busy);
   if (!busy) { $('#aiEngineBtn').disabled = !state.health.ai; $('#rifeBtn').disabled = !state.health.rife; }
   $('#dropzone').setAttribute('aria-disabled', String(busy));
   refreshButton();
 }
 function refreshButton() {
-  const enabled = state.file && !state.busy && (state.mode !== 'frames' || isSupported(state.info));
-  $('#processBtn').disabled = !enabled;
-  $('#processBtn>span').textContent = state.busy ? '正在处理…' : state.mode === 'frames' ? '生成高帧版' : state.mode === 'interpolate' ? '开始补帧' : '开始画质提升';
+  $('#processBtn').disabled = !state.file || !state.info || state.busy || !!frameProblem();
+  const actions = { frames: legacyFrames() ? '生成旧版慢放文件' : `原速导出 ${state.frameOutput} FPS`,
+    interpolate: '开始补帧', enhance: '开始画质提升' };
+  $('#processBtn>span').textContent = state.busy ? '正在处理…' : actions[state.mode];
 }
 function setMode(mode) {
   if (state.busy) { toast('请等待当前处理完成，或先取消任务'); return; }
@@ -75,23 +102,32 @@ function setMode(mode) {
     button.setAttribute('aria-pressed', String(selected));
   });
   show('#frameSettings', mode === 'frames'); show('#enhanceSettings', mode === 'enhance'); show('#interpolateSettings', mode === 'interpolate');
-  show('#previewSettings', mode !== 'frames');
-  show('#resetSettings', mode !== 'frames');
-  $('#dropHint').textContent = mode === 'frames' ? 'MP4 · 60 / 120 FPS · 最大 2 GB' : 'MP4 / MOV / MKV / WebM · 最大 2 GB';
-  $('#privacyLine>span').textContent = mode === 'frames' ? '视频仅在当前浏览器中处理，无需上传。' : '视频仅发送到本机服务，不会上传至云端。';
+  const legacy = legacyFrames();
+  if (mode === 'frames') renderFrameSettings();
+  show('#previewSettings', !legacy);
+  show('#resetSettings', !legacy);
+  $('#dropHint').textContent = legacy ? 'MP4 · 60 / 120 FPS · 最大 2 GB' : 'MP4 / MOV / MKV / WebM · 最大 2 GB';
+  $('#privacyLine>span').textContent = legacy ? '视频仅在当前浏览器中处理，无需上传。' : '视频仅发送到本机服务，不会上传至云端。';
   show('.process-summary', mode !== 'frames');
   $('#summaryLabel').textContent = mode === 'interpolate' ? '输出 MP4 · 原分辨率' : '输出 MP4 · 保留原帧率';
   $('#summaryValue').textContent = mode === 'interpolate' ? state.targetFps + ' FPS' : 'H.264';
-  $('#buttonFootnote').textContent = mode === 'frames' ? '支持 59.94 / 60 / 119.88 / 120 FPS' : mode === 'interpolate' ? '最长 10 分钟 · 补帧时长取决于素材和电脑性能' : '标准最长 10 分钟 · AI 最长 60 秒';
-  $('#fileInput').accept = mode === 'frames' ? '.mp4,.m4v,video/mp4' : '.mp4,.mov,.mkv,.m4v,.webm,.avi,video/*';
+  const footnotes = { frames: legacy ? '支持 59.94 / 60 / 119.88 / 120 FPS' : '保持原分辨率 · 最长 10 分钟',
+    interpolate: '最长 10 分钟 · 补帧时长取决于素材和电脑性能', enhance: '标准最长 10 分钟 · AI 最长 60 秒' };
+  $('#buttonFootnote').textContent = footnotes[mode];
+  $('#fileInput').accept = legacy ? '.mp4,.m4v,video/mp4' : '.mp4,.mov,.mkv,.m4v,.webm,.avi,video/*';
   renderHow(); clearError(); refreshButton(); estimateSpace();
-  if (state.file && mode === 'frames' && !isSupported(state.info)) error('高帧伪装需要 60 或 120 FPS 的普通 MP4。请更换视频或选择其他工具。');
+  const problem = frameProblem();
+  if (problem) error(problem);
 }
 function renderHow() {
-  const descriptions = state.mode === 'frames' ? [
+  const descriptions = legacyFrames() ? [
     ['frames', '保留原始帧', '只改时间标记，保留每一帧的编码数据。'],
     ['shield', '本地处理', '源文件保留在设备上，处理过程无需联网。'],
     ['download', '导出副本', '离开工作台前，请下载生成的 MP4。']
+  ] : state.mode === 'frames' ? [
+    ['frames', '选择原片', '从未改过时间标记的素材开始。'],
+    ['clock', '保持原速', '按时间采样，120 FPS 也能原速转为 60 FPS。'],
+    ['download', '检查成片', '先预览画面和声音，再下载 MP4。']
   ] : state.mode === 'interpolate' ? [
     ['motion', '生成中间帧', '根据相邻画面估算物体的运动轨迹。'],
     ['clock', '保持原速', '在原有时长内增加画面帧数。'],
@@ -117,12 +153,11 @@ function resetResult() {
 }
 function displayMetrics(info) {
   $('#metricResolution').replaceChildren(document.createTextNode(info.width && info.height ? `${Math.round(info.width)} × ${Math.round(info.height)}` : '—'));
-  $('#metricFps').innerHTML = ''; $('#metricFps').append(document.createTextNode(formatFps(info.fps) + ' '));
+  $('#metricFps').innerHTML = ''; $('#metricFps').append(document.createTextNode(formatFps(info.averageFps || info.fps) + ' '));
   const fpsUnit = document.createElement('small'); fpsUnit.textContent = 'FPS'; $('#metricFps').append(fpsUnit);
   $('#metricDuration').textContent = duration(info.duration);
   $('#metricSize').textContent = fileSize(state.file.size);
-  if (isSupported(info)) $('#fromFps').textContent = String(Math.round(info.fps));
-  else $('#fromFps').innerHTML = '60<span>/120</span>';
+  if (state.mode === 'frames') renderFrameSettings();
   estimateSpace();
 }
 async function selectFile(file) {
@@ -152,7 +187,7 @@ async function selectFile(file) {
     info = { width: parsed.width, height: parsed.height, duration: parsed.duration,
       fps: parsed.fps, averageFps: parsed.averageFps, videoTracks: parsed.videoTracks };
   } catch (failure) {
-    if (state.mode === 'frames') error(failure.message);
+    info.parseError = failure.message;
   }
   if (generation !== state.generation) return;
   if ($('#sourceVideo').readyState >= 1) {
@@ -161,9 +196,10 @@ async function selectFile(file) {
     if (Number.isFinite(video.duration)) info.duration = video.duration;
   }
   state.info = info; displayMetrics(info);
-  $('#fileDetail').textContent = `${fileSize(file.size)} · ${info.fps ? formatFps(info.fps) + ' FPS' : '帧率将在本机处理时读取'} · 原文件保留`;
+  $('#fileDetail').textContent = `${fileSize(file.size)} · ${info.fps ? formatFps(info.averageFps || info.fps) + ' FPS' : '帧率将在本机处理时读取'} · 原文件保留`;
   show('#fileCheck', true); refreshButton();
-  if (state.mode === 'frames' && !isSupported(info)) error('高帧伪装需要 60 / 120 FPS 的单视频轨道 MP4。当前文件可以尝试画质提升。');
+  const problem = frameProblem();
+  if (problem) error(problem);
 }
 $('#sourceVideo').addEventListener('loadedmetadata', () => {
   if (!state.file || !state.info || state.result?.job && $('#sourceVideo').getAttribute('src') !== state.objectUrl) return;
@@ -181,6 +217,7 @@ function setProgress(value, message, title = '正在提升你的画面') {
   $('#progressBar').style.width = clamped + '%';
   $('#progressTitle').textContent = title; $('#progressMessage').textContent = message;
 }
+const resultNames = { frames: '旧版慢放文件', export: '原速版', interpolate: '补帧版', enhance: '增强版' };
 function showResult(url, filename, title, text, type) {
   show('#progressPanel', false); show('#resultPanel', true);
   $('#resultTitle').textContent = title; $('#resultDescription').textContent = text;
@@ -188,8 +225,8 @@ function showResult(url, filename, title, text, type) {
   show('#enhanceResultActions', type !== 'frames');
   reveal('#resultPanel');
   state.resultUrl = url;
-  $('#downloadBtn>span').textContent = type === 'frames' ? '下载高帧版' : type === 'interpolate' ? '下载补帧版' : '下载增强版';
-  $('#previewResult').textContent = type === 'interpolate' ? '预览补帧版' : '预览增强版';
+  $('#downloadBtn>span').textContent = '下载' + resultNames[type];
+  $('#previewResult').textContent = '预览' + resultNames[type];
 }
 async function processFrames() {
   const started = performance.now(); setBusy(true); clearError(); resetResult();
@@ -197,10 +234,10 @@ async function processFrames() {
   try {
     const result = await MP4Timing.process(state.file);
     setProgress(100, '所有编码帧已完整保留', '处理完成');
-    const name = baseName(state.file.name) + '_高帧.mp4';
+    const name = baseName(state.file.name) + '_旧版慢放.mp4';
     const url = URL.createObjectURL(result.blob);
     state.result = { type: 'frames', ...result };
-    showResult(url, name, '高帧版已生成',
+    showResult(url, name, '旧版慢放文件已生成',
       `${formatFps(result.fps)} → 约 ${formatFps(result.targetFps)} FPS 标记 · ${fileSize(result.blob.size)} · 普通播放时长延长，声音可能异常，请先试听`, 'frames');
     const record = { id: crypto.randomUUID?.() || String(Date.now()), name: state.file.name,
       type: 'frames', created: Date.now() / 1000, status: 'done', size: result.blob.size,
@@ -224,7 +261,7 @@ function uploadSource() {
     xhr.onloadend = () => { state.xhr = null; }; xhr.send(form);
   });
 }
-async function processEnhance() {
+async function processLocalJob() {
   if (!state.health.ffmpeg) { error('视频处理需要本机服务。请在项目目录运行 python server.py，并确认已安装 FFmpeg。'); return; }
   if (state.mode === 'enhance' && state.engine === 'ai' && !state.preview && state.info?.duration > 60) { error('AI 模式支持 60 秒以内的视频。更长的视频请使用标准增强或片段试处理。'); return; }
   const previewStart = Number($('#previewStart').value);
@@ -234,30 +271,41 @@ async function processEnhance() {
   try {
     if (!state.source) state.source = await uploadSource();
     state.info = { ...state.info, ...state.source }; displayMetrics(state.info);
+    const options = {
+      frames: { engine: 'export', target_fps: Number(state.frameOutput) },
+      interpolate: { engine: 'interpolate', target_fps: state.targetFps, interpolation_method: state.interpolation },
+      enhance: { engine: state.engine, resolution: state.resolution, look: state.look, strength: state.strength, denoise: state.denoise }
+    };
     const job = await api('/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ source_id: state.source.id, engine: state.mode === 'interpolate' ? 'interpolate' : state.engine, resolution: state.resolution,
-        target_fps: state.targetFps, interpolation_method: state.interpolation,
-        preview: state.preview, preview_start: previewStart, preview_seconds: state.previewSeconds,
-        look: state.look, strength: state.strength, denoise: state.denoise }) });
+      body: JSON.stringify({ source_id: state.source.id, ...options[state.mode],
+        preview: state.preview, preview_start: previewStart, preview_seconds: state.previewSeconds }) });
     state.job = job; pollJob(job.id);
   } catch (failure) { show('#progressPanel', false); error(failure.message); setBusy(false); }
 }
 async function pollJob(id) {
   try {
     const job = await api('/api/jobs/' + id); state.job = job;
-    const interpolation = job.options.engine === 'interpolate';
+    const { engine, preview } = job.options;
+    const type = ['interpolate', 'export'].includes(engine) ? engine : 'enhance';
+    const action = { interpolate: '补帧', export: '原速导出', enhance: '画质提升' }[type];
     const detail = job.status === 'queued' && job.ahead != null ? (job.ahead ? `前面还有 ${job.ahead} 个任务` : '即将开始') : job.message + (job.eta_seconds != null ? ` · 预计剩余 ${duration(job.eta_seconds)}（仅供参考）` : '');
-    setProgress(job.progress, detail, job.status === 'queued' ? '任务已排队' : interpolation ? '正在补帧' : '正在提升你的画面');
+    setProgress(job.progress, detail, job.status === 'queued' ? '任务已排队' : '正在' + action);
     if (activeStates.includes(job.status)) { window.pollTimer = setTimeout(() => pollJob(id), 1200); return; }
     show('#progressPanel', false); setBusy(false); clearError();
     if (job.status === 'done') {
-      state.result = { type: interpolation ? 'interpolate' : 'enhance', job };
-      showResult(job.result.url + '?download=1', baseName(job.name) + (interpolation ? '_补帧' : '_增强') + (job.options.preview ? '_试处理' : '') + '.mp4', job.options.preview ? '试处理完成' : interpolation ? '补帧完成' : '画质提升完成',
-        `${job.result.width} × ${job.result.height} · ${formatFps(job.result.fps)} FPS · ${fileSize(job.result.size)} · ${interpolation ? (job.options.interpolation_method === 'rife' ? 'RIFE GPU 补帧' : '标准补帧') : job.options.engine === 'ai' ? 'Real-ESRGAN AI 超分' : '标准增强'}${job.options.preview ? ` · 片段 ${job.options.preview_start.toFixed(1)}s 起，${job.options.clip_duration.toFixed(1)}s` : ''}`, interpolation ? 'interpolate' : 'enhance');
-      show('#prepareFull', !!job.options.preview);
-      $('#disguiseResult').disabled = ![60, 120].includes(Math.round(job.result.fps));
-      $('#disguiseResult').title = $('#disguiseResult').disabled ? '高帧伪装需要 60 或 120 FPS 的源视频' : '';
-      toast(interpolation ? '补帧完成，可以对比运动效果并下载' : '增强完成，可以预览、对比并下载');
+      const result = job.result;
+      state.result = { type, job };
+      const suffix = { interpolate: '补帧', export: `原速${result.fps}fps`, enhance: '增强' }[type];
+    let description = engine === 'ai' ? 'Real-ESRGAN AI 超分' : '标准增强';
+    if (type === 'interpolate') description = job.options.interpolation_method === 'rife' ? 'RIFE GPU 补帧' : '标准补帧';
+    if (type === 'export') description = `${result.frame_count} 帧 · ${result.duration.toFixed(2)} 秒 · ${result.has_audio ? 'AAC 48 kHz' : '无音轨'} · 文件校验通过`;
+      const clip = preview ? ` · 片段 ${job.options.preview_start.toFixed(1)}s 起，${job.options.clip_duration.toFixed(1)}s` : '';
+      showResult(result.url + '?download=1', baseName(job.name) + '_' + suffix + (preview ? '_试处理' : '') + '.mp4',
+        preview ? '试处理完成' : action + '完成',
+        `${result.width} × ${result.height} · ${formatFps(result.fps)} FPS · ${fileSize(result.size)} · ${description}${clip}`, type);
+      show('#prepareFull', !!preview);
+      show('#disguiseResult', type !== 'export' && result.fps >= 29.9);
+      toast(action + '完成，可以预览、对比并下载');
     } else if (job.status === 'failed') error(job.message);
     else toast('已取消处理');
   } catch (failure) {
@@ -280,7 +328,7 @@ $('#fileInput').onchange = event => { selectFile(event.target.files[0]); event.t
 ['dragleave', 'drop'].forEach(name => $('#dropzone').addEventListener(name, event => { event.preventDefault(); $('#dropzone').classList.remove('dragover'); }));
 $('#dropzone').addEventListener('drop', event => { if (!state.busy) selectFile(event.dataTransfer.files[0]); });
 window.addEventListener('dragover', event => event.preventDefault()); window.addEventListener('drop', event => event.preventDefault());
-$('#processBtn').onclick = () => { if (!state.file || state.busy) return; state.mode === 'frames' ? processFrames() : processEnhance(); };
+$('#processBtn').onclick = () => { if (!state.file || state.busy || frameProblem()) return; legacyFrames() ? processFrames() : processLocalJob(); };
 $('#dismissError').onclick = clearError;
 $('#cancelBtn').onclick = async () => {
   if (state.xhr) { state.xhr.abort(); return; }
@@ -306,6 +354,10 @@ function bindOptions(selector, update) {
     };
   });
 }
+bindOptions('[data-frame-output]', ({ frameOutput }) => {
+  state.frameOutput = frameOutput;
+  setMode('frames');
+});
 bindOptions('[data-engine]', ({ engine }) => {
   state.engine = engine;
   $('#engineDescription').textContent = engine === 'ai' ? 'Real-ESRGAN · GPU 逐帧细节重建 · 最长 60 秒' : 'Lanczos 放大 · 温和降噪 · 细节锐化';
@@ -341,7 +393,9 @@ function setStrength(value) {
 }
 $('#strength').oninput = event => setStrength(event.target.value);
 $('#resetSettings').onclick = () => {
-  if (state.mode === 'enhance') {
+  if (state.mode === 'frames') {
+    $('[data-frame-output="60"]').click();
+  } else if (state.mode === 'enhance') {
     $('[data-engine="standard"]').click();
     $('[data-resolution="1440"]').click();
     $('[data-look="natural"]').click();
@@ -368,7 +422,7 @@ function switchPreview(enhanced) {
   if (!enhanced && !wasOriginal) currentTime += offset;
   $('#sourceVideo').src = enhanced ? state.result.job.result.url : state.objectUrl;
   $('#sourceVideo').addEventListener('loadedmetadata', () => { $('#sourceVideo').currentTime = Math.min(currentTime, $('#sourceVideo').duration || 0); }, { once: true });
-  $('#videoBadge').textContent = enhanced ? (state.result.type === 'interpolate' ? '补帧视频' : '增强视频') : '原始视频';
+  $('#videoBadge').textContent = enhanced ? resultNames[state.result.type] : '原始视频';
   $('#previewOriginal').classList.toggle('selected', !enhanced); $('#previewResult').classList.toggle('selected', enhanced);
   $('#sourceVideo').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
 }
@@ -482,7 +536,7 @@ const comparison = (() => {
     toggle.setAttribute('aria-expanded', 'true');
     $('#compareBefore').hidden = $('#compareAfter').hidden = true;
     original.hidden = result.hidden = false;
-    $('#afterLabel').textContent = job.options.engine === 'interpolate' ? '补帧版' : '增强版';
+    $('#afterLabel').textContent = resultNames[state.result.type];
     controls.hidden = true;
     active = true;
     note.textContent = '正在加载对比视频…';
@@ -512,7 +566,8 @@ const comparison = (() => {
 $('#prepareFull').onclick = () => {
   if (!state.result?.job || state.busy) return;
   const job = state.result.job;
-  setMode(job.options.engine === 'interpolate' ? 'interpolate' : 'enhance');
+  if (job.options.engine === 'export') $(`[data-frame-output="${job.options.target_fps}"]`).click();
+  else setMode(job.options.engine === 'interpolate' ? 'interpolate' : 'enhance');
   $('[data-preview="full"]').click();
   $('#processBtn').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
   toast('已切换到完整视频，请检查设置后开始');
@@ -525,7 +580,10 @@ $('#disguiseResult').onclick = async () => {
     const response = await fetch(job.result.url); if (!response.ok) throw new Error('处理后的视频读取失败');
     const blob = await response.blob();
     const file = new File([blob], baseName(job.name) + (job.options.engine === 'interpolate' ? '_补帧.mp4' : '_增强.mp4'), { type: 'video/mp4' });
-    setMode('frames'); await selectFile(file); toast('处理后的视频已带入高帧伪装，点击生成即可');
+    await selectFile(file);
+    $('[data-preview="full"]').click();
+    $(`[data-frame-output="${job.result.fps >= 59.9 ? 60 : 30}"]`).click();
+    toast('已带入高帧导出，请确认输出帧率');
   } catch (failure) { error(failure.message); }
   finally { $('#disguiseResult').disabled = false; }
 };

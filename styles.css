@@ -56,8 +56,8 @@
 .field-label span,.process-summary,.sample-start,.sample-duration { color: var(--muted); font-size: 13px; font-weight: 400; }
 .spaced { margin-top: 17px; }
 .frame-visual { display: grid; grid-template-columns: 1fr 36px 1fr; place-items: center; text-align: center; min-height: 112px; border-radius: 13px; background: radial-gradient(#15815b15 .85px,transparent 1px) 0 0/10px 10px,linear-gradient(115deg,#eff7f2,#dcf4e8); margin-bottom: 17px; }
-.frame-visual b { font: 650 35px/1.2 var(--sans); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
-.frame-visual b > span { font-size: 20px; color: var(--muted); }
+.frame-visual b { font: 650 clamp(25px, 8vw, 32px)/1.2 var(--sans); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.frame-options { margin-bottom: 12px; }
 .frame-visual div:last-child b,.keep-badge { color: var(--green); }
 .frame-visual small { display: block; color: var(--muted); margin-top: 6px; font-size: 12px; }
 .frame-arrow { border-radius: 50%; width: 34px; height: 34px; display: grid; place-items: center; background: #fffd; color: var(--green); box-shadow: var(--shadow); }

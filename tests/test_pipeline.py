@@ -52,6 +52,67 @@ class PipelineTests(unittest.TestCase):
             time.sleep(.1)
         self.fail('Job exceeded test timeout')
 
+    def test_export_keeps_speed_and_validates_output(self):
+        for rate, target, audio in [('60', 60, True), ('120', 60, False),
+                                    ('60000/1001', 60, True), ('120000/1001', 30, True)]:
+            with self.subTest(rate=rate, target=target):
+                video = self.root / 'export.mp4'
+                inputs = ['-f', 'lavfi', '-i', f'testsrc2=size=160x90:rate={rate}']
+                if audio:
+                    inputs += ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono', '-c:a', 'aac']
+                subprocess.run([server.FFMPEG, '-v', 'error', '-y', *inputs, '-t', '1',
+                                '-c:v', 'libx264', '-preset', 'ultrafast', str(video)],
+                               check=True, creationflags=server.NO_WINDOW)
+                source = self.client.post('/api/uploads', data={
+                    'file': (io.BytesIO(video.read_bytes()), 'original.mp4')}).json
+                request = dict(source_id=source['id'], engine='export', target_fps=target,
+                               resolution='2160', look='warm', strength=1, denoise=True)
+                response = self.client.post('/api/jobs', json=request)
+                self.assertEqual(response.status_code, 202, response.json)
+                job = self.wait(response.json['id'])
+                self.assertEqual(job['status'], 'done', job)
+                self.assertEqual(job['options']['resolution'], 'source')
+                self.assertFalse(job['options']['denoise'])
+                self.assertEqual(job['options']['strength'], 0)
+                self.assertEqual(job['options']['look'], 'natural')
+                result = job['result']
+                self.assertEqual((result['width'], result['height']), (160, 90))
+                self.assertEqual((result['fps'], result['frame_count']), (target, target))
+                self.assertAlmostEqual(result['duration'], source['duration'], delta=.04)
+                self.assertEqual(result['has_audio'], audio)
+                if audio:
+                    self.assertEqual((result['audio_codec'], result['sample_rate']), ('aac', 48000))
+                    self.assertAlmostEqual(result['audio_duration'], result['video_duration'], delta=.04)
+                output = self.storage / job['id'] / 'output.mp4'
+                subprocess.run([server.FFMPEG, '-v', 'error', '-xerror', '-i', str(output),
+                                '-f', 'null', '-'], check=True, creationflags=server.NO_WINDOW)
+                packets = subprocess.run([server.FFPROBE, '-v', 'error', '-select_streams', 'v:0',
+                                          '-show_entries', 'packet=pts', '-of', 'json', str(output)],
+                                         capture_output=True, check=True, creationflags=server.NO_WINDOW)
+                pts = sorted(p['pts'] for p in json.loads(packets.stdout)['packets'])
+                self.assertEqual(len(pts), target)
+                self.assertEqual(len({b - a for a, b in zip(pts, pts[1:])}), 1)
+                with self.client.get(result['url'] + '?download=1') as download:
+                    self.assertIn(f'{target}fps', download.headers['Content-Disposition'])
+                page = self.client.get('/api/jobs?type=frames').json
+                self.assertEqual(page['jobs'][0]['id'], job['id'])
+
+    def test_export_rejects_invalid_rates_and_bad_output(self):
+        source = self.upload()
+        for target in (True, 120, '60', 0, 30.5):
+            response = self.client.post('/api/jobs', json=dict(
+                source_id=source['id'], engine='export', target_fps=target))
+            self.assertEqual(response.status_code, 400, response.json)
+        with patch.object(server, 'source_info', return_value=dict(source, fps=30)):
+            response = self.client.post('/api/jobs', json=dict(
+                source_id=source['id'], engine='export', target_fps=60))
+            self.assertEqual(response.status_code, 400)
+        info = server.probe(self.fixture, stream_details=True)
+        for change in (dict(frame_count=2), dict(video_duration=2), dict(audio_duration=1),
+                       dict(has_audio=False), dict(fps=30), dict(sample_rate=24000)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                server.verify_export(dict(info, **change), 60, source['duration'], True)
+
     def test_01_standard_2k_with_audio_and_download(self):
         source = self.upload()
         response = self.client.post('/api/jobs', json=dict(source_id=source['id'],
